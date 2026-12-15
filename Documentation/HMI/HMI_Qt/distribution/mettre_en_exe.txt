@@ -1,0 +1,25 @@
+compiler en release
+copier le .exe dans la release et le coller dans distribution 
+choisir le dossier ou en créer 1 (V1, V2, V2.1...)
+
+ouvrir le cmd dans l'explorateur de fichier (taper cmd dans la barre d'addresse ) :set PATH=C:\Qt\6.12.1\mingw_64\bin;C:\Qt\Tools\mingw1510_64\bin;%PATH%
+
+utiliser windeployqt : windeployqt --release --compiler-runtime IHM_Gyrobot.exe
+
+Aller sur inno setup : bien cliquer sur nexte après chaque étape (ligne)
+Create a new script file using the Script Wizard
+
+ne pas cocher Create a new script file using the Script Wizard
+
+mettre nom version et entreprise
+
+cliquer sur add folder et mettre tout le fichier Vx qui est dans distribution
+
+Décocher Associate a file type to the main executable
+
+cocher Create a shortcut to the main executable in the Start Menu Programs folder
+
+cocher Allow user to create a desktop shortcut
+
+mettre fichier prérequis et utilisation s'il y en a (facultatif)
+

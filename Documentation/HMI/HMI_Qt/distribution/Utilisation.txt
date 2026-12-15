@@ -1,0 +1,5 @@
+Première utilisation :
+1. Allumer le GyroBot.
+2. Démarrer les serveurs du Raspberry Pi.
+3. Ouvrir l'application GyroBot.
+4. Vérifier les adresses dans l'onglet Connexion.

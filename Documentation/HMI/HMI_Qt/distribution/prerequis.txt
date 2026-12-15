@@ -1,0 +1,4 @@
+Configuration requise :
+- Windows 10 ou 11 64 bits
+- Connexion réseau avec le Raspberry Pi
+- Tailscale installé et configuré pour un accès distant

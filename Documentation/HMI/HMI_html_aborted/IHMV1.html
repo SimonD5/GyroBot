@@ -169,6 +169,10 @@
             background: var(--or)
         }
 
+        .ch.rd:before {
+            background: var(--rd)
+        }
+
         .ch.nd:before {
             display: none
         }
@@ -327,6 +331,20 @@
             height: auto
         }
 
+        #lidar-carte {
+            touch-action: none;
+            cursor: grab;
+        }
+
+        #lidar-carte:active {
+            cursor: grabbing;
+        }
+
+        #lidar-angle {
+            width: 6rem;
+            margin-left: .4rem;
+        }
+
         .hit {
             cursor: pointer
         }
@@ -398,6 +416,10 @@
 
         .ERR b {
             color: #FF7A7A
+        }
+
+        .CMD b {
+            color: #F0A93A
         }
 
         #log.hOK .OK,
@@ -476,7 +498,8 @@
                     <circle cx="22" cy="18" r="2" fill="#0B1F5C" />
                     <path d="M14.5 21Q17 19 19.5 21Q17 24 14.5 21Z" fill="#F0A93A" />
                 </svg>GYROBOT</b><span class="ch">Robot connecté</span><span class="ch">Liaison 2,4 GHz</span><span
-                class="ch">Latence --- ms</span> <!-- mettre variable latence liaison --><span class="ch">Firmware v0.3.1</span><span class="sp"></span><span
+                class="ch">Latence --- ms</span> <!-- mettre variable latence liaison --><span class="ch">Firmware v0.3.1</span><span
+                id="statut_uart_badge" class="ch or">UART en attente</span> <!-- mettre variable badge uart --><span class="sp"></span><span
                 id="mode" class="ch or">Lecture seule · télécommande active</span><button id="tk">Prendre la
                 main</button></header>
         <nav class="wing"><button data-t="t6">Connexion<small>Liaison carte</small></button><button
@@ -497,28 +520,27 @@
             <section id="t6" class="tab">
                 <div class="split">
                     <div class="c">
-                        <h3>Connexion série</h3>
-                        <div class="kv"><span>Port</span><b>/dev/ttyUSB0</b></div>
-                        <div class="kv"><span>Débit</span><b>115200 bauds</b></div>
-                        <div class="kv"><span>État</span><b>Connecté</b></div>
-                        <div class="row"><button class="sec">Rafraîchir les
-                                ports</button><button>Connecter</button><button class="dg">Déconnecter</button></div>
-                        <p class="note">Sélectionne le port série de la carte puis connecte-toi pour activer la liaison
-                            télémétrie ↔ PC.</p>
+                        <h3>Connexion UART (GPIO)</h3>
+                        <div class="kv"><span>Port</span><b id="uart_port">/dev/ttyAMA0</b></div>
+                        <div class="kv"><span>Débit</span><b id="uart_baud">115200 bauds</b></div>
+                        <div class="kv"><span>État</span><b id="uart_etat">---</b></div> <!-- mettre variable etat uart -->
+                        <div class="kv"><span>Dernier message</span><b id="uart_age">--- ms</b></div> <!-- mettre variable age trame uart -->
+                        <div class="row"><button id="btn_uart_test" class="sec">Tester liaison</button></div>
+                        <p class="note">Liaison série matérielle UART sur les broches GPIO 14 (TXD) et GPIO 15 (RXD) du Raspberry Pi 5.</p>
                     </div>
                     <div style="display:grid;gap:14px;align-content:start">
                         <div class="c">
                             <h3>Carte détectée</h3>
-                            <div class="kv"><span>Modèle</span><b>ESP32-S3</b></div>
-                            <div class="kv"><span>Firmware</span><b>v0.3.1</b></div>
-                            <div class="kv"><span>ID série</span><b>GB-0427</b></div>
+                            <div class="kv"><span>Modèle</span><b id="uart_modele">---</b></div> <!-- mettre variable modele carte uart -->
+                            <div class="kv"><span>Firmware</span><b id="uart_firmware">---</b></div> <!-- mettre variable firmware carte uart -->
+                            <div class="kv"><span>ID série</span><b id="uart_id">---</b></div> <!-- mettre variable id serie carte uart -->
                         </div>
                         <div class="c">
                             <h3>Étapes de connexion</h3>
-                            <div class="kv"><span>1 · Détection carte</span><b>OK</b></div>
-                            <div class="kv"><span>2 · Ouverture port</span><b>OK</b></div>
-                            <div class="kv"><span>3 · Handshake</span><b>OK</b></div>
-                            <div class="kv"><span>4 · Flux télémétrie</span><b>--- Hz</b></div> <!-- mettre variable flux telemetrie -->
+                            <div class="kv"><span>1 · Port GPIO UART</span><b id="uart_step_port">---</b></div> <!-- mettre variable etape port uart -->
+                            <div class="kv"><span>2 · Réception trame</span><b id="uart_step_rx">---</b></div> <!-- mettre variable etape rx uart -->
+                            <div class="kv"><span>3 · Handshake carte</span><b id="uart_step_handshake">---</b></div> <!-- mettre variable etape handshake uart -->
+                            <div class="kv"><span>4 · Flux télémétrie</span><b id="uart_step_flux">--- Hz</b></div> <!-- mettre variable flux telemetrie -->
                         </div>
                     </div>
                 </div>
@@ -528,12 +550,11 @@
                     <div class="c">
                         <h3>Étapes de calibration</h3>
                         <div class="kv"><span>1 · Calibration IMU (à plat, immobile)</span><b>OK</b></div>
-                        <div class="kv"><span>2 · Zéro lidar</span><b>OK</b></div>
+                        <div class="kv"><span>2 · Zéro lidar</span><b id="lidar-angle-applique">---°</b></div>
                         <div class="kv"><span>3 · Test moteurs G/D</span><b>OK</b></div>
                         <div class="kv"><span>4 · Équilibre initial</span><b>En cours…</b></div>
                         <div class="bar"><i style="width:0%"></i></div> <!-- mettre variable progression calibration -->
-                        <div class="row"><button class="sec">Calibrer IMU</button><button class="sec">Zéro
-                                lidar</button><button class="sec">Test moteurs</button><button>Lancer la
+                        <div class="row"><button class="sec">Calibrer IMU</button><button class="sec">Test moteurs</button><button>Lancer la
                                 séquence</button></div>
                     </div>
                     <div style="display:grid;gap:14px;align-content:start">
@@ -541,6 +562,17 @@
                             <h3>Biais mesurés</h3>
                             <div class="kv"><span>Gyro X/Y/Z</span><b>--- / --- / --- °/s</b></div> <!-- mettre variables biais gyro -->
                             <div class="kv"><span>Offset angle</span><b>---°</b></div> <!-- mettre variable offset angle -->
+                        </div>
+                        <div class="c">
+                            <h3>Orientation du lidar</h3>
+                            <div class="kv"><span>Angle brut de l’obstacle le plus proche</span><b id="lidar-angle-brut">---°</b></div>
+                            <div class="row">
+                                <label for="lidar-angle">Angle brut vers l’avant (°)
+                                    <input id="lidar-angle" type="number" min="0" max="359.99" step="0.01" value="0" required disabled />
+                                </label>
+                                <button class="sec pin" data-lidar-action="zero" disabled>Zéro lidar</button>
+                            </div>
+                            <p class="note">Place un objet devant le robot pour relever son angle brut. Reporte cet angle dans le champ, puis applique-le avec « Zéro lidar ».</p>
                         </div>
                         <div class="c">
                             <h3>Avant de démarrer</h3>
@@ -572,11 +604,12 @@
                     <path d="M150 250V170H392L428 205H572L608 170H850V250" fill="none" stroke="#22C3F0" stroke-width="8"
                         stroke-linejoin="round" />
                     <g class="hit" data-t="t6">
-                        <rect x="118" y="100" width="44" height="44" rx="6" fill="none" stroke="#22C3F0"
+                        <rect x="118" y="100" width="44" height="44" rx="6" fill="transparent" stroke="#22C3F0"
                             stroke-width="4" />
                         <path d="M128 136V124M140 136V114M152 136V128" stroke="#22C3F0" stroke-width="5" fill="none" />
                     </g>
                     <g class="hit" data-t="t7">
+                        <circle cx="860" cy="122" r="34" fill="transparent" />
                         <circle cx="860" cy="122" r="20" fill="none" stroke="#22C3F0" stroke-width="4" />
                         <circle cx="860" cy="122" r="6" fill="#22C3F0" />
                         <g stroke="#22C3F0" stroke-width="4">
@@ -597,7 +630,7 @@
                                 <circle r="84" />
                             </g>
                             <path d="M0 0L-32-68A75 75 0 0 1 32-68Z" fill="#22C3F0" fill-opacity=".18" />
-                            <g id="m1"></g>
+                            <path id="lidar-points-apercu" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" />
                             <path d="M0-9L-7 8H7Z" fill="#F0A93A" />
                         </g>
                         <circle cx="262" cy="232" r="9" fill="#fff" />
@@ -658,10 +691,10 @@
                     </div>
                     <div class="c">
                         <h3>Lidar</h3>
-                        <div class="kv"><span>Fréquence</span><b>--- Hz</b></div> <!-- mettre variable frequence lidar -->
-                        <div class="kv"><span>Points par tour</span><b>---</b></div> <!-- mettre variable points tour lidar -->
-                        <div class="kv"><span>Obstacle le plus proche</span><b>--- m · ---</b></div> <!-- mettre variable obstacle plus proche -->
-                        <div class="kv"><span>Surface cartographiée</span><b>--- m²</b></div> <!-- mettre variable surface cartographiee -->
+                        <div class="kv"><span>Fréquence</span><b data-lidar-frequence>--- Hz</b></div>
+                        <div class="kv"><span>Points par tour</span><b id="lidar-nombre">---</b></div>
+                        <div class="kv"><span>Obstacle le plus proche</span><b id="lidar-proche">--- m · ---°</b></div>
+                        <div class="kv"><span>Port série lidar</span><b id="lidar-port">---</b></div>
                     </div>
                     <div class="c" style="grid-column:1/-1">
                         <h3>Événements récents</h3>
@@ -675,33 +708,43 @@
             <section id="t2" class="tab">
                 <div class="split">
                     <div class="c">
-                        <h3>Carte lidar <span><span class="ch nd">--- Hz</span> <!-- mettre variable frequence lidar carte --> <span class="ch nd">Robot au centre</span></span></h3>
-                        <svg viewBox="0 0 600 520" role="img" aria-label="Carte lidar en cours de construction">
+                        <h3>Carte lidar <span><span class="ch nd" data-lidar-frequence>--- Hz</span> <span id="lidar-vue" class="ch nd">Robot au centre</span></span></h3>
+                        <svg id="lidar-carte" viewBox="0 0 600 520" role="img" aria-label="Dernier tour lidar, l’avant du robot est en haut">
+                            <defs>
+                                <clipPath id="lidar-limites"><rect width="600" height="520" rx="18" /></clipPath>
+                            </defs>
                             <rect width="600" height="520" rx="18" fill="#0B1F5C" />
-                            <g transform="translate(300 260)">
-                                <g fill="none" stroke="#22C3F0" stroke-opacity=".4">
-                                    <circle r="85" />
-                                    <circle r="170" />
-                                    <circle r="255" />
-                                    <path d="M0-255V255M-290 0H290" />
+                            <g clip-path="url(#lidar-limites)">
+                                <g id="lidar-repere" transform="translate(300 260)">
+                                    <g fill="none" stroke="#22C3F0" stroke-opacity=".4">
+                                        <circle r="85" />
+                                        <circle r="170" />
+                                        <circle r="255" />
+                                        <path d="M0-255V255M-290 0H290" />
+                                    </g>
+                                    <g fill="#22C3F0" font-size="11" font-family="Nunito,sans-serif">
+                                        <text data-lidar-anneau="1" x="4" y="-88">1 m</text>
+                                        <text data-lidar-anneau="2" x="4" y="-173">2 m</text>
+                                        <text data-lidar-anneau="3" x="4" y="-238">3 m</text>
+                                    </g>
+                                    <path d="M0 0L-108-215A240 240 0 0 1 108-215Z" fill="#22C3F0" fill-opacity=".14" />
+                                    <path id="lidar-points" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" />
+                                    <path d="M0-16L-11 12H11Z" fill="#F0A93A" stroke="#fff" stroke-width="1.5" />
                                 </g>
-                                <g fill="#22C3F0" font-size="11" font-family="Nunito,sans-serif">
-                                    <text x="4" y="-88">1 m</text>
-                                    <text x="4" y="-173">2 m</text>
-                                    <text x="4" y="-238">3 m</text>
-                                </g>
-                                <path d="M0 0L-108-215A240 240 0 0 1 108-215Z" fill="#22C3F0" fill-opacity=".14" />
-                                <g id="m2"></g>
-                                <path d="M0-16L-11 12H11Z" fill="#F0A93A" stroke="#fff" stroke-width="1.5" />
                             </g>
                         </svg>
                         <div class="row">
-                            <button class="sec">Centrer</button>
-                            <button class="sec">Zoom −</button>
-                            <button class="sec">Zoom +</button>
-                            <button class="sec">Exporter PNG</button>
-                            <button class="sec">Exporter CSV</button>
+                            <button id="lidar-centrer" class="sec">Centrer</button>
+                            <button id="lidar-zoom-moins" class="sec">Zoom −</button>
+                            <button id="lidar-zoom-plus" class="sec">Zoom +</button>
+                            <button id="lidar-png" class="sec" disabled>Exporter PNG</button>
+                            <button id="lidar-csv" class="sec" disabled>Exporter CSV</button>
                         </div>
+                        <div class="row">
+                            <button class="pin" data-lidar-action="demarrer" disabled>Démarrer le scan</button>
+                            <button class="sec pin" data-lidar-action="arreter" disabled>Arrêter le scan</button>
+                        </div>
+                        <p id="lidar-etat" class="note" role="status">Connexion au serveur lidar…</p>
                     </div>
 
                     <!-- cam -->
@@ -724,14 +767,14 @@
 
                         <div class="c">
                             <h3>Distances lidar</h3>
-                            <div class="kv"><span>Avant</span><b>--- m</b></div> <!-- mettre variable distance avant -->
-                            <div class="bar"><i style="width:0%"></i></div> <!-- mettre variable jauge distance avant -->
-                            <div class="kv"><span>Gauche</span><b>--- m</b></div> <!-- mettre variable distance gauche -->
-                            <div class="bar"><i style="width:0%;background:var(--or)"></i></div> <!-- mettre variable jauge distance gauche -->
-                            <div class="kv"><span>Droite</span><b>--- m</b></div> <!-- mettre variable distance droite -->
-                            <div class="bar"><i style="width:0%"></i></div> <!-- mettre variable jauge distance droite -->
-                            <div class="kv"><span>Arrière</span><b>--- m</b></div> <!-- mettre variable distance arriere -->
-                            <div class="bar"><i style="width:0%"></i></div> <!-- mettre variable jauge distance arriere -->
+                            <div class="kv"><span>Avant</span><b data-lidar-distance="0">--- m</b></div>
+                            <div class="bar"><i data-lidar-jauge="0" style="width:0%"></i></div>
+                            <div class="kv"><span>Gauche</span><b data-lidar-distance="270">--- m</b></div>
+                            <div class="bar"><i data-lidar-jauge="270" style="width:0%;background:var(--or)"></i></div>
+                            <div class="kv"><span>Droite</span><b data-lidar-distance="90">--- m</b></div>
+                            <div class="bar"><i data-lidar-jauge="90" style="width:0%"></i></div>
+                            <div class="kv"><span>Arrière</span><b data-lidar-distance="180">--- m</b></div>
+                            <div class="bar"><i data-lidar-jauge="180" style="width:0%"></i></div>
                         </div>
                     </div>
                 </div>
@@ -812,12 +855,16 @@
                                     class="sec f" data-f="WARN">WARN</button><button class="sec f"
                                     data-f="ERR">ERR</button></span></h3>
                         <div id="log"></div>
-                        <div class="row"><input class="pin" type="text" disabled
-                                placeholder="Sortie seule : prends la main pour envoyer une commande"><button
-                                class="pin" disabled>Envoyer</button></div>
-                        <div class="row"><button class="sec pin" disabled>Calibrer IMU</button><button class="sec pin"
-                                disabled>Zéro lidar</button><button class="sec pin" disabled>Réinitialiser la
-                                carte</button><button class="dg pin" disabled>Arrêt d'urgence</button></div>
+                        <div class="row">
+                            <input id="console_input" class="pin" type="text" disabled placeholder="Sortie seule : prends la main pour envoyer une commande">
+                            <button id="btn_console_envoyer" class="pin" disabled>Envoyer</button>
+                        </div>
+                        <div class="row">
+                            <button id="btn_calib_imu" class="sec pin" disabled>Calibrer IMU</button>
+                            <button id="btn_zero_lidar" class="sec pin" data-lidar-action="zero" disabled>Zéro lidar</button>
+                            <button id="btn_reset_carte" class="sec pin" data-lidar-action="reinitialiser" disabled>Réinitialiser la carte</button>
+                            <button id="btn_arret_urgence" class="dg pin" disabled>Arrêt d'urgence</button>
+                        </div>
                     </div>
                     <div style="display:grid;gap:14px;align-content:start">
                         <div class="c">
@@ -840,8 +887,8 @@
                                 </tr>
                                 <tr>
                                     <td>LIDAR</td>
-                                    <td>--- Hz</td> <!-- mettre variable cadence lidar -->
-                                    <td>--- ms</td> <!-- mettre variable derniere trame lidar -->
+                                    <td data-lidar-frequence>--- Hz</td>
+                                    <td id="lidar-age">--- ms</td>
                                 </tr>
                                 <tr>
                                     <td>CAM</td>
@@ -906,7 +953,7 @@
         $('#bk').textContent = isPc ? 'PC' : 'RC';
         $('#mode').classList.toggle('or', !isPc);
 
-        $$('.pin').forEach(input => {
+        $$('.pin:not([data-lidar-action])').forEach(input => {
             input.disabled = !isPc;
         });
 
@@ -926,50 +973,6 @@
             }
         };
     });
-
-    // map lidar
-    const R = [
-        [-2.2, 2],
-        [0.4, 2.6],
-        [2.1, 2.2],
-        [2.5, -0.4],
-        [2, -2.3],
-        [-1.4, -2.6],
-        [-2.5, -1]
-    ];
-
-    const O = [
-        [0.8, 0.6],
-        [1.6, 0.6],
-        [1.6, 1.5],
-        [0.8, 1.5]
-    ];
-
-    function dots(points, scale, radius, color) {
-        let svgStr = '';
-        points.forEach((pt, i) => {
-            const next = points[(i + 1) % points.length];
-            const dist = Math.hypot(next[0] - pt[0], next[1] - pt[1]);
-            const count = Math.floor(dist / 0.1);
-
-            for (let j = 0; j < count; j++) {
-                const ratio = j / count;
-                const posX = pt[0] + (next[0] - pt[0]) * ratio + Math.sin(i * 7 + j) * 0.02;
-                const posY = pt[1] + (next[1] - pt[1]) * ratio + Math.cos(j * 3 + i) * 0.02;
-                const cx = (posX * scale).toFixed(1);
-                const cy = (-posY * scale).toFixed(1);
-                svgStr += `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${color}"/>`;
-            }
-        });
-        return svgStr;
-    }
-
-    if ($('#m1')) {
-        $('#m1').innerHTML = dots(R, 28, 1.5, '#fff') + dots(O, 28, 1.5, '#fff');
-    }
-    if ($('#m2')) {
-        $('#m2').innerHTML = dots(R, 85, 2.4, '#fff') + dots(O, 85, 2.4, '#F0A93A');
-    }
 
     // courbes svg
     function ch(id, series, minVal, maxVal) {
@@ -1016,26 +1019,34 @@
         { c: '#2FB37A', f: t => 45 + 12 * Math.sin(t / 2.6 + 0.5) * Math.exp(-t / 45) }
     ], 0, 100);
 
-    // logs console
-    const logsData = [
-        ['OK', '12:41:03', 'Liaison série ouverte · /dev/ttyUSB0 · 115200'],
-        ['INFO', '12:41:04', 'IMU calibrée · biais gyro 0,02 °/s'],
-        ['INFO', '12:41:05', 'Lidar : 360 pts/tour à 8 Hz'],
-        ['OK', '12:41:06', 'Boucle d\'équilibre démarrée · 200 Hz'],
-        ['INFO', '12:41:20', 'Mode : télécommande (RC)'],
-        ['WARN', '12:43:11', 'Paquets perdus : 2 sur 640 (0,3 %)'],
-        ['INFO', '12:44:02', 'Obstacle à 0,42 m · avant gauche'],
-        ['WARN', '12:46:37', 'Batterie 12,1 V · 87 %'],
-        ['ERR', '12:47:15', 'Timeout caméra · image ignorée'],
-        ['INFO', '12:47:16', 'Caméra reprise · 2 Hz']
-    ];
-
+    // console debug
     const logContainer = $('#log');
-    if (logContainer) {
-        logContainer.innerHTML = logsData.map(l =>
-            `<div class="l ${l[0]}"><span>${l[1]}</span><b>${l[0]}</b>${l[2]}</div>`
-        ).join('');
+
+    function obtenirHeure() {
+        const d = new Date();
+        const h = String(d.getHours()).padStart(2, '0');
+        const m = String(d.getMinutes()).padStart(2, '0');
+        const s = String(d.getSeconds()).padStart(2, '0');
+        return `${h}:${m}:${s}`;
     }
+
+    function ajouterLog(niveau, texte, heure) {
+        if (!logContainer) return;
+        const h = heure || obtenirHeure();
+        const div = document.createElement('div');
+        div.className = `l ${niveau}`;
+        const span = document.createElement('span');
+        span.textContent = h;
+        const b = document.createElement('b');
+        b.textContent = niveau;
+        div.appendChild(span);
+        div.appendChild(b);
+        div.appendChild(document.createTextNode(texte));
+        logContainer.appendChild(div);
+        logContainer.scrollTop = logContainer.scrollHeight;
+    }
+
+    ajouterLog('INFO', 'Console prete');
 
     $$('.f').forEach(btn => {
         btn.onclick = () => {
@@ -1045,6 +1056,66 @@
             btn.style.opacity = btn.style.opacity === '0.5' ? '' : '0.5';
         };
     });
+
+    // envoi commande console
+    const inputConsole = document.getElementById('console_input');
+    const btnConsoleEnvoyer = document.getElementById('btn_console_envoyer');
+
+    function envoyerCommandeConsole(cmdTexte) {
+        const texte = (cmdTexte || (inputConsole ? inputConsole.value : '')).trim();
+        if (!texte) return;
+
+        const commande = texte.toUpperCase();
+        if (commande === 'ZERO_LIDAR' || commande === 'RESET_CARTE') {
+            const bouton = $(commande === 'ZERO_LIDAR' ? '#btn_zero_lidar' : '#btn_reset_carte');
+            if (bouton.disabled) {
+                ajouterLog('WARN', 'Commande lidar indisponible');
+            } else {
+                bouton.click();
+            }
+            if (inputConsole) inputConsole.value = '';
+            return;
+        }
+
+        ajouterLog('CMD', texte);
+
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({
+                cmd: "debug_cmd",
+                valeur: texte
+            }));
+        } else {
+            ajouterLog('WARN', 'Robot non connecte');
+        }
+
+        if (inputConsole && !cmdTexte) {
+            inputConsole.value = '';
+        }
+    }
+
+    if (btnConsoleEnvoyer) {
+        btnConsoleEnvoyer.onclick = () => envoyerCommandeConsole();
+    }
+
+    if (inputConsole) {
+        inputConsole.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                envoyerCommandeConsole();
+            }
+        };
+    }
+
+    // boutons console
+    const btnCalibImu = document.getElementById('btn_calib_imu');
+    const btnArretUrgence = document.getElementById('btn_arret_urgence');
+
+    if (btnCalibImu) {
+        btnCalibImu.onclick = () => envoyerCommandeConsole('CALIB_IMU');
+    }
+    if (btnArretUrgence) {
+        btnArretUrgence.onclick = () => envoyerCommandeConsole('ARRET_URGENCE');
+    }
 
     // bouton cam
     let cameraActive = false;
@@ -1079,10 +1150,16 @@
 
     socket.onopen = () => {
         console.log("Connecté au serveur du Gyrobot !");
+        ajouterLog('OK', 'Connecte au serveur du Gyrobot');
     };
 
     socket.onerror = (err) => {
         console.error("Erreur de connexion WebSocket :", err);
+        ajouterLog('ERR', 'Erreur liaison websocket');
+    };
+
+    socket.onclose = () => {
+        ajouterLog('WARN', 'Liaison websocket fermee');
     };
 
     // config cam
@@ -1129,6 +1206,16 @@
         };
     }
 
+    // test uart
+    const btnUart = document.getElementById('btn_uart_test');
+    if (btnUart) {
+        btnUart.onclick = () => {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ cmd: "uart_test" }));
+            }
+        };
+    }
+
     // reception websocket
     socket.onmessage = (event) => {
         const donnees = JSON.parse(event.data);
@@ -1160,12 +1247,85 @@
             eVit.innerText = donnees.vitesse_gauche + " / " + donnees.vitesse_droite + " m/s";
         }
 
-        const eLid = document.getElementById('val_lidar');
-        if (eLid && donnees.lidar_avant !== undefined) {
-            eLid.innerText = donnees.lidar_avant + " m";
+        // maj uart
+        if (donnees.uart) {
+            const badgeUart = document.getElementById('statut_uart_badge');
+            const eUartPort = document.getElementById('uart_port');
+            const eUartEtat = document.getElementById('uart_etat');
+            const eUartAge = document.getElementById('uart_age');
+            const eUartModele = document.getElementById('uart_modele');
+            const eUartFirmware = document.getElementById('uart_firmware');
+            const eUartId = document.getElementById('uart_id');
+            const eStepPort = document.getElementById('uart_step_port');
+            const eStepRx = document.getElementById('uart_step_rx');
+            const eStepHandshake = document.getElementById('uart_step_handshake');
+            const eStepFlux = document.getElementById('uart_step_flux');
+
+            if (eUartPort && donnees.uart.port) {
+                eUartPort.innerText = donnees.uart.port;
+            }
+
+            if (eUartAge && donnees.uart.age_trame_ms !== undefined) {
+                eUartAge.innerText = donnees.uart.age_trame_ms + " ms";
+            }
+
+            if (eUartModele && donnees.uart.carte_nom) {
+                eUartModele.innerText = donnees.uart.carte_nom;
+            }
+
+            if (eUartFirmware && donnees.uart.firmware) {
+                eUartFirmware.innerText = donnees.uart.firmware;
+            }
+
+            if (eUartId && donnees.uart.id_serie) {
+                eUartId.innerText = donnees.uart.id_serie;
+            }
+
+            if (donnees.uart.connecte) {
+                if (badgeUart) {
+                    badgeUart.className = "ch";
+                    badgeUart.innerText = "UART connecte";
+                }
+                if (eUartEtat) eUartEtat.innerText = "Connecte";
+                if (eStepPort) eStepPort.innerText = "OK";
+                if (eStepRx) eStepRx.innerText = "OK";
+                if (eStepHandshake) eStepHandshake.innerText = "OK";
+                if (eStepFlux && donnees.uart.flux_hz !== undefined) {
+                    eStepFlux.innerText = donnees.uart.flux_hz + " Hz";
+                }
+            } else {
+                if (badgeUart) {
+                    badgeUart.className = "ch rd";
+                    badgeUart.innerText = "UART deconnecte";
+                }
+                if (eUartEtat) eUartEtat.innerText = donnees.uart.statut || "Deconnecte";
+                if (eStepPort) eStepPort.innerText = donnees.uart.port_ouvert ? "OK" : "Erreur";
+                if (eStepRx) eStepRx.innerText = "Attente";
+                if (eStepHandshake) eStepHandshake.innerText = "Non";
+                if (eStepFlux) eStepFlux.innerText = "0 Hz";
+            }
+        }
+
+        // maj log
+        if (donnees.log) {
+            if (typeof donnees.log === 'string') {
+                ajouterLog('INFO', donnees.log);
+            } else if (donnees.log.texte) {
+                ajouterLog(donnees.log.niveau || 'INFO', donnees.log.texte, donnees.log.heure);
+            }
+        }
+        if (Array.isArray(donnees.logs)) {
+            donnees.logs.forEach(l => {
+                if (typeof l === 'string') {
+                    ajouterLog('INFO', l);
+                } else if (l.texte) {
+                    ajouterLog(l.niveau || 'INFO', l.texte, l.heure);
+                }
+            });
         }
     };
     </script>
+    <script src="lidar.js" defer></script>
 </body>
 
 </html>

@@ -50,7 +50,7 @@ class ResponseBytes(ByteEnum):
     """
 
     RESPONSE_SYNC_BYTE = b"\x5a"
-    RESPONSE_HEALTH_BYTE = b"\x03"
+    RESPONSE_HEALTH_BYTE = b"\x06"
     RESPONSE_SCAN_BYTE = b"\x81"
 
 
@@ -128,7 +128,9 @@ class Response:
     RESPONSE_DESCRIPTOR_LENGTH = 7  # Length of the response descriptor in bytes
 
     @staticmethod
-    def parse_response_descriptor(serial: serial.Serial) -> Tuple[int, ResponseMode]:
+    def parse_response_descriptor(
+        serial: serial.Serial, expected_type: Optional[ResponseBytes] = None
+    ) -> Tuple[int, ResponseMode]:
         """
         Parse the response descriptor from the RPLidar device.
 
@@ -137,6 +139,7 @@ class Response:
 
         Args:
             serial (serial.Serial): The serial connection to the device.
+            expected_type: Optional expected type of the response.
 
         Returns:
             Tuple[int, ResponseMode]: A tuple containing the length of the response
@@ -147,13 +150,16 @@ class Response:
         """
         Response.logger.debug("Parsing Response Descriptor.")
         descriptor = serial.read(Response.RESPONSE_DESCRIPTOR_LENGTH)
+        if len(descriptor) != Response.RESPONSE_DESCRIPTOR_LENGTH:
+            raise TimeoutError("Le lidar n'a pas renvoyé un descripteur complet.")
         Response._check_response_sync_bytes(descriptor)
+        if expected_type is not None and descriptor[6:7] != bytes(expected_type):
+            raise ValueError(f"Type de réponse lidar inattendu : 0x{descriptor[6]:02X}.")
 
-        length, mode, check = Response._calculate_request_details(descriptor)
+        length, mode, _ = Response._calculate_request_details(descriptor)
 
         response_mode = ResponseMode(mode)
 
-        Response.logger.warning(f"In waiting: {serial.in_waiting}")
 
         return length, response_mode
 
@@ -232,41 +238,41 @@ class Response:
                 indexed by angle. If None, results are only added to the queue.
         """
         Response.logger.debug("Creating multiresponse coroutine.")
-        byte_error_handling = False
-        data_out_buffer: bytes = bytes(0)
+        buffer = bytearray()
         while not stop_event.is_set():
-            if serial.in_waiting < 5:
-                Response.logger.debug("Waiting for data.")
-                await asyncio.sleep(0.1)
+            available = serial.in_waiting
+            if not available:
+                await asyncio.sleep(0.005)
                 continue
 
-            if not byte_error_handling:
-                data_out_buffer = serial.read(length)
-            elif data_out_buffer:
-                data_out_buffer = data_out_buffer[1:] + serial.read(1)
+            buffer.extend(serial.read(min(available, 512)))
+            offset = 0
+            while offset + length <= len(buffer):
+                if not Response._check_byte_alignment(buffer[offset], buffer[offset + 1]):
+                    offset += 1
+                    continue
 
-            if not Response._check_byte_alignment(
-                data_out_buffer[0], data_out_buffer[1]
-            ):
-                byte_error_handling = True
-                Response.logger.warning(
-                    "Verification bytes not matching. Continuing one byte along."
-                )
-                continue
-            else:
-                byte_error_handling = False
+                packet = buffer[offset:offset + length]
+                parsed_tuple = Response._parse_simple_scan_result(packet)
+                if parsed_tuple is None:
+                    offset += 1
+                    continue
 
-            parsed_tuple = Response._parse_simple_scan_result(data_out_buffer)
-            if parsed_tuple is None:
-                continue
-            quality, angle, distance = parsed_tuple
-            distance = None if distance == 0 else distance
-            if output_dict is not None:
-                output_dict[angle] = distance
-            await output_queue.put({"q": quality, "a_deg": angle, "d_mm": distance})
-        output_queue.task_done()
+                offset += length
+                quality, angle, distance = parsed_tuple
+                if output_dict is not None:
+                    output_dict[angle] = distance or None
+                await output_queue.put({
+                    "q": quality,
+                    "a_deg": angle,
+                    "d_mm": distance or None,
+                    "debut_tour": bool(packet[0] & 1),
+                })
+
+            del buffer[:offset]
+            await asyncio.sleep(0)
+
         Response.logger.info("Completed processing.")
-        await asyncio.sleep(0)
 
     @staticmethod
     def _check_byte_alignment(b1: int, b2: int):
@@ -288,17 +294,17 @@ class Response:
         control_s_bit = b1 & 0b1
         control_s_bar_bit = (b1 >> 1) & 0b1
         if control_s_bit == control_s_bar_bit:
-            Response.logger.warning("S bit verification failed. Realigning.")
+            Response.logger.debug("S bit verification failed. Realigning.")
             return False
         control_c_bit = b2 & 0b1
         if control_c_bit != 1:
-            Response.logger.warning("C bit verification failed. Realigning.")
+            Response.logger.debug("C bit verification failed. Realigning.")
             return False
         return True
 
     @staticmethod
     def _parse_simple_scan_result(
-        response: bytes,
+        response: Union[bytes, bytearray],
     ) -> Optional[Tuple[int, float, float]]:
         """
         Parse a simple scan result from the RPLidar device.
@@ -313,14 +319,8 @@ class Response:
                 - distance: The distance of the scan point in millimeters
         """
         quality = (response[0] >> 2) & 0b111111
-        angle = ((response[1] & 0b01111111) | (response[2] << 7)) / 64
-        angle = round(
-            (round(angle * 3) / 3), 2
-        )  # round to closest 0.33 which is precision of rplidarc1
-        if angle > 360:
-            Response.logger.error(
-                f"calculated angle {angle} from {response}. Angles should not be >360 so this result will be ignored."
-            )
+        angle = ((response[1] >> 1) | (response[2] << 7)) / 64
+        if angle >= 360:
             return None
         distance = (response[3] | (response[4] << 8)) / 4
         return quality, angle, distance
@@ -337,9 +337,9 @@ class Response:
             ValueError: If the descriptor does not contain the expected sync bytes.
         """
         if not descriptor[0:1] == CommonBytes.SYNC_BYTE:
-            raise ValueError
+            raise ValueError("Octet de synchronisation du lidar incorrect.")
         if not descriptor[1:2] == ResponseBytes.RESPONSE_SYNC_BYTE:
-            raise ValueError
+            raise ValueError("Octet de synchronisation de la réponse du lidar incorrect.")
 
     @staticmethod
     def _calculate_request_details(

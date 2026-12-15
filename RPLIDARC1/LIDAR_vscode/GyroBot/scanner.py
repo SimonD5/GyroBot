@@ -25,13 +25,13 @@ class RPLidar:
                 Default is "/dev/ttyUSB0".
             baudrate (int): Communication speed in bits per second.
                 Default is 460800.
-            timeout (float): Serial read timeout in seconds.
+            timeout (float): Serial read and write timeout in seconds.
                 Default is 0.2.
         """
-        self._serial = SerialConnection(port, baudrate, timeout=timeout)
+        self._serial = SerialConnection(port, baudrate, timeout=timeout, write_timeout=timeout)
         self.logger = logging.getLogger("RPLidar")
         self.stop_event = asyncio.Event()
-        self.output_queue = asyncio.Queue()
+        self.output_queue = asyncio.Queue(maxsize=512)
         self.output_dict = None
 
         self._initialize()
@@ -42,16 +42,21 @@ class RPLidar:
 
         Startup sequence as per protocol docs:
         1. Establish serial connection
-        2. Perform healthcheck
-        3. If response ok -> ready for scan
-        4. If no response -> raise communication error
-        5. If Protection Stop -> Send Reset and start again
-        6. If second iteration same -> raise hardware error
+        2. Stop any previous scan and clear unread data
+        3. Perform healthcheck
         """
         self.logger.debug("Commencing startup sequence.")
         self._serial.connect()
         self.logger.debug("Connected Serial.")
-        self.healthcheck()
+        try:
+            stop_request = Request.create_request(protocol.RequestBytes.STOP_BYTE)
+            Request.send_request(self._serial, stop_request)
+            time.sleep(0.01)
+            self._clear_input_buffer()
+            self.healthcheck()
+        except Exception:
+            self._serial.disconnect()
+            raise
         self.logger.debug("Completed startup sequence.")
 
     def healthcheck(self):
@@ -63,25 +68,25 @@ class RPLidar:
         reports an error status.
 
         Raises:
-            ConnectionError: If no response is received within the timeout period.
-            TypeError: If the response is not of bytes type.
-            Exception: If the device reports an error status.
+            TimeoutError: If the response is incomplete or missing.
+            ValueError: If the response does not use the expected format.
+            RuntimeError: If the device reports an error status.
         """
         self.logger.debug("Starting healthcheck.")
         request = Request.create_request(protocol.RequestBytes.GET_HEALTH_BYTE)
         Request.send_request(self._serial, request)
-        length, mode = Response.parse_response_descriptor(self._serial)
+        length, mode = Response.parse_response_descriptor(
+            self._serial, protocol.ResponseBytes.RESPONSE_HEALTH_BYTE
+        )
+        if length != 3 or mode != protocol.ResponseMode.SINGLE_RESPONSE:
+            raise ValueError("Format de réponse GET_HEALTH inattendu.")
         response = Response.handle_response(serial=self._serial, length=length)
-        if response is None:
-            self.logger.error("No response received within defined timeout period.")
-            raise ConnectionError
-        elif type(response) != bytes:
-            self.logger.error("Somehow this did not return bytes type. Unexpected.")
-            raise TypeError
+        if len(response) != length:
+            raise TimeoutError("La réponse GET_HEALTH du lidar est incomplète.")
         status = protocol.HealthStatus(response[0])
-        if status == 2:
-            self.logger.error(f"Healthcheck returned error code: {status}.")
-            raise Exception
+        if status == protocol.HealthStatus.ERROR:
+            code = Response.parse_error_code(response)
+            raise RuntimeError(f"Lidar en arrêt de protection (code 0x{code:04X}).")
         self.logger.debug(f"Status: {status}")
         self.logger.debug("Completed healthcheck successfully.")
 
@@ -93,8 +98,11 @@ class RPLidar:
         """
         self.logger.debug("Starting shutdown sequence.")
         stop_request = Request.create_request(protocol.RequestBytes.STOP_BYTE)
-        Request.send_request(self._serial, stop_request)
-        self._serial.disconnect()
+        try:
+            Request.send_request(self._serial, stop_request)
+            time.sleep(0.01)
+        finally:
+            self._serial.disconnect()
         self.logger.debug("Completed shutdown sequence.")
 
     def reset(self):
@@ -107,6 +115,7 @@ class RPLidar:
         self.logger.debug("Starting reset sequence.")
         stop_request = Request.create_request(protocol.RequestBytes.STOP_BYTE)
         Request.send_request(self._serial, stop_request)
+        time.sleep(0.01)
         reset_request = Request.create_request(protocol.RequestBytes.RESET_BYTE)
         Request.send_request(self._serial, reset_request)
         self.logger.debug("Sleeping 0.5s while reset occurs.")
@@ -137,20 +146,19 @@ class RPLidar:
             CoroutineType: A coroutine that handles the scan response data.
 
         Raises:
-            Exception: If an unexpected response mode is received.
+            ValueError: If an unexpected response descriptor is received.
             TypeError: If the response handler is not a coroutine.
         """
-        self.logger.debug("Starting reset sequence.")
+        self.logger.debug("Starting scan sequence.")
         if make_return_dict:
             self._init_return_dict()
         scan_request = Request.create_request(protocol.RequestBytes.SCAN_BYTE)
         Request.send_request(self._serial, scan_request)
-        length, mode = Response.parse_response_descriptor(self._serial)
-        if mode != protocol.ResponseMode.MUTLI_RESPONSE:
-            self.logger.error(
-                "Somehow got single response mode marker for scan request. This is incorrect."
-            )
-            raise Exception
+        length, mode = Response.parse_response_descriptor(
+            self._serial, protocol.ResponseBytes.RESPONSE_SCAN_BYTE
+        )
+        if length != 5 or mode != protocol.ResponseMode.MUTLI_RESPONSE:
+            raise ValueError("Format de réponse du scan standard inattendu.")
         response_handler = Response.handle_response(
             serial=self._serial,
             stop_event=self.stop_event,

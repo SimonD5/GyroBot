@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>1370</width><height>880</height></rect></property>
+  <property name="windowTitle"><string>GyroBot</string></property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="rootLayout">
+    <property name="spacing"><number>12</number></property>
+    <item>
+     <widget class="QFrame" name="header">
+      <layout class="QHBoxLayout" name="headerLayout">
+       <item><widget class="QLabel" name="brand"><property name="text"><string>GYROBOT</string></property></widget></item>
+       <item><widget class="QLabel" name="robotBadge"><property name="text"><string>Robot hors ligne</string></property></widget></item>
+       <item><widget class="QLabel" name="uartBadge"><property name="text"><string>UART en attente</string></property></widget></item>
+       <item><widget class="QLabel" name="lidarBadge"><property name="text"><string>Lidar en attente</string></property></widget></item>
+       <item><spacer name="spacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>8</width><height>1</height></size></property></spacer></item>
+       <item><widget class="QLabel" name="mode"><property name="text"><string>Lecture seule</string></property></widget></item>
+       <item><widget class="QPushButton" name="takeControl"><property name="text"><string>Prendre la main</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="bodyLayout" stretch="0,1">
+      <property name="spacing"><number>12</number></property>
+      <item>
+       <widget class="QFrame" name="sidebar">
+        <layout class="QVBoxLayout" name="sideLayout">
+         <item><layout class="QVBoxLayout" name="navigation"><property name="spacing"><number>5</number></property></layout></item>
+         <item><spacer name="verticalSpace"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>1</width><height>8</height></size></property></spacer></item>
+         <item>
+          <widget class="QGroupBox" name="session">
+           <property name="title"><string>Session</string></property>
+           <layout class="QVBoxLayout" name="sessionLayout">
+            <item><widget class="QLabel" name="duration"><property name="text"><string>00:00:00</string></property></widget></item>
+            <item><widget class="QPushButton" name="record"><property name="text"><string>Enregistrer CSV</string></property></widget></item>
+            <item>
+             <layout class="QHBoxLayout" name="sessionActions">
+              <item><widget class="QPushButton" name="pause"><property name="enabled"><bool>false</bool></property><property name="text"><string>Pause</string></property><property name="checkable"><bool>true</bool></property></widget></item>
+              <item><widget class="QPushButton" name="mark"><property name="enabled"><bool>false</bool></property><property name="text"><string>Marquer</string></property></widget></item>
+             </layout>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QFrame" name="panel">
+        <layout class="QVBoxLayout" name="mainLayout">
+         <item><widget class="QLabel" name="title"><property name="text"><string>Tableau de bord</string></property></widget></item>
+         <item><widget class="QStackedWidget" name="pages"/></item>
+        </layout>
+       </widget>
+      </item>
+     </layout>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QStatusBar" name="statusbar"/>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

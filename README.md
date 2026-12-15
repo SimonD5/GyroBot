@@ -23,6 +23,32 @@ The overall system is organized around four cooperating elements:
 * **Wi-Fi Repeater**: An autonomous ESP32 wireless relay node deployed to extend transmission range between the robot and the ground station in complex indoor layouts.
 * **HMI / Ground Station**: A laptop dashboard displaying real-time environmental maps, sensor telemetry, battery status, and operating metrics.
 
+## Running IHMV1 with the RPLIDAR C1
+
+Run the Flask server from the repository root on the computer connected to the lidar.
+
+On Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install Flask pyserial
+.\.venv\Scripts\python.exe RPLIDARC1/LIDAR_vscode/GyroBot/app.py
+```
+
+On a Raspberry Pi:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask pyserial
+.venv/bin/python RPLIDARC1/LIDAR_vscode/GyroBot/app.py
+```
+
+The default serial port is `COM6` on Windows and `/dev/ttyUSB0` on Raspberry Pi, at 460800 baud. To use a different port, set `GYROBOT_LIDAR_PORT` before starting Flask, for example `$env:GYROBOT_LIDAR_PORT = 'COM7'` in PowerShell or `export GYROBOT_LIDAR_PORT=/dev/ttyUSB1` on the Pi.
+
+Open [IHMV1](http://localhost:5000/) on the server computer, or use its IP address and port `5000` from the ground station. Click **Prendre la main**, open **Yeux**, then click **Démarrer le scan**. The map shows the latest full revolution in the robot's frame. Drag to move the view and use **Centrer** to bring the robot back to the middle. PNG exports the displayed view. CSV exports the full revolution, with positive `x` pointing forward and positive `y` pointing right.
+
+Use **Init/Calib → Zéro lidar** to set the sensor angle that faces forward. The setting is shared by the connected clients and lasts until the Flask server restarts. Stopping the lidar keeps the last revolution available for export. **Console → Réinitialiser la carte** clears it until the next complete revolution arrives.
+
 ## Key Targets & Specifications
 
 | Requirement | Current Target | Description / Constraints |
