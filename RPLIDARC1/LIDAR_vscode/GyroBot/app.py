@@ -1,37 +1,57 @@
-from pathlib import Path
+import threading
+import time
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
-
+from flask import Flask, jsonify, render_template
 from mapping import mapping
+from cartographie import cartographie
 
 app = Flask(__name__)
-DOSSIER_IHM = Path(__file__).resolve().parents[3] / "Documentation" / "HMI"
+
+
+def boucle_cartographie():
+    """
+    Traite TOUS les tours LiDAR, un par un, dans l'ordre.
+    (Avant, on ne traitait que le dernier tour à chaque requête du navigateur :
+    on en sautait la plupart, donc l'ICP voyait des mouvements 2 à 3 fois plus
+    grands qu'en réalité, ce qui le faisait se tromper.)
+    """
+    while True:
+        scans = mapping.recuperer_scans()
+
+        if not scans:
+            time.sleep(0.02)
+            continue
+
+        for points in scans:
+            try:
+                cartographie.traiter_scan(points)
+            except Exception as erreur:
+                print("Erreur cartographie :", repr(erreur))
+
+
+threading.Thread(target=boucle_cartographie, daemon=True).start()
 
 
 @app.route("/")
 def accueil():
-    return send_from_directory(DOSSIER_IHM, "IHMV1.html")
-
-
-@app.route("/lidar.js")
-def script_lidar():
-    return send_from_directory(DOSSIER_IHM, "lidar.js")
-
-
-@app.route("/lidar")
-def interface_lidar():
     return render_template("index.html")
 
 
 @app.route("/api/mapping", methods=["GET"])
 def obtenir_mapping():
-    return jsonify(mapping.obtenir_donnees())
+    donnees = mapping.obtenir_donnees()
+
+    
+    return jsonify({
+        "actif": donnees["actif"],
+        "erreur": donnees["erreur"],
+        "points": donnees["points"]
+    })
 
 
 @app.route("/api/mapping/demarrer", methods=["POST"])
 def demarrer_mapping():
-    if not mapping.demarrer():
-        return jsonify({"message": "Attends la fin de l'arrêt du lidar."}), 409
+    mapping.demarrer()
     return jsonify({"message": "Scan demandé"})
 
 
@@ -41,24 +61,20 @@ def arreter_mapping():
     return jsonify({"message": "Arrêt demandé"})
 
 
-@app.route("/api/mapping/zero", methods=["POST"])
-def zero_mapping():
-    donnees = request.get_json(silent=True)
-    angle = donnees.get("angle") if isinstance(donnees, dict) else None
-    if isinstance(angle, bool) or not isinstance(angle, (int, float)) or not 0 <= angle < 360:
-        return jsonify({"message": "Indique un angle compris entre 0° et 360° exclu."}), 400
-    mapping.definir_zero(angle)
-    return jsonify({"message": "Zéro lidar enregistré"})
+@app.route("/api/cartographie", methods=["GET"])
+def obtenir_cartographie():
+    return jsonify(cartographie.donnees_carte())
 
 
-@app.route("/api/mapping/reinitialiser", methods=["POST"])
-def reinitialiser_mapping():
-    mapping.reinitialiser()
-    return jsonify({"message": "Carte lidar réinitialisée"})
+@app.route("/api/cartographie/reset", methods=["POST"])
+def reset_cartographie():
+    mapping.vider_scans()
+    cartographie.reinitialiser()
+    return jsonify({
+        "message": "Cartographie réinitialisée",
+        "cartographie": cartographie.donnees_carte()
+    })
 
 
 if __name__ == "__main__":
-    try:
-        app.run(host="0.0.0.0", port=5000, debug=False)
-    finally:
-        mapping.fermer()
+    app.run(host="0.0.0.0", port=5000, debug=False)

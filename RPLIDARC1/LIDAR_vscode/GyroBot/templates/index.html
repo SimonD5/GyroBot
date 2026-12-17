@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 
@@ -8,14 +7,11 @@
 
     <title>GyroBot, Interface de contrôle</title>
 
-    <!-- page css - style -->
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    
 </head>
 
 <body>
 
-    <!-- En-tête -->
     <header>
         <div class="logo">
             <h1>GyroBot</h1>
@@ -28,7 +24,6 @@
     </header>
 
 
-    <!-- Navigation principale -->
     <nav>
         <button class="onglet actif" data-page="accueil">Accueil</button>
         <button class="onglet" data-page="mapping">Cartographie</button>
@@ -37,20 +32,19 @@
     </nav>
 
 
-            <!-- contenu principal -->
-
     <main>
 
         <!-- Page d'accueil -->
         <section id="accueil" class="page">
             <h2>Tableau de bord</h2>
-            <p>Bienvenue sur l'interface du GyroBot. <p>Prêt à explorer ? Prenez les commandes du GyroBot et laissez-le vous faire découvrir son environnement.</p></p>
+            <p>Bienvenue sur l'interface du GyroBot.</p>
+            <p>Prêt à explorer ? Prenez les commandes du GyroBot et laissez-le vous faire découvrir son environnement.</p>
 
             <div class="grille-informations">
 
                 <article class="carte">
                     <h3>État du robot</h3>
-                    <p id="etat-robot">En attente XX CHNAGER</p>
+                    <p id="etat-robot">En attente</p>
                 </article>
 
                 <article class="carte">
@@ -72,24 +66,33 @@
         </section>
 
 
-        <!-- Page de cartographie -->
+        <!-- Page de cartographie : radar en haut, carte en bas -->
         <section id="mapping" class="page" hidden>
             <h2>Cartographie LiDAR</h2>
-            <div class="carte">
-                <h3>Carte de l'environnement</h3>
-                <!-- Zone affichage de la carte -->
-                <div id="zone-carte">
-                    <p>La carte apparaîtra ici.</p>
-                </div>
-                <p id="etat-mapping">Mapping arrêté</p>
-                <div class="commandes">
-                    <button id="demarrer-mapping">
-                        Démarrer le mapping
-                    </button>
 
-                    <button id="arreter-mapping">
-                        Arrêter le mapping
-                    </button>
+            <!-- HAUT : radar temps réel -->
+            <div class="carte">
+                <h3>Radar LiDAR (temps réel)</h3>
+
+                <div class="reglage-portee">
+                    <label for="portee-lidar">Portée maximale du LiDAR :</label>
+
+                    <select id="portee-lidar">
+                        <option value="1">1 mètre</option>
+                        <option value="3">3 mètres</option>
+                        <option value="5" selected>5 mètres</option>
+                    </select>
+                </div>
+
+                <div id="zone-carte">
+                    <p>Le radar apparaîtra ici.</p>
+                </div>
+
+                <p id="etat-mapping">Mapping arrêté</p>
+
+                <div class="commandes">
+                    <button id="demarrer-mapping">Démarrer le mapping</button>
+                    <button id="arreter-mapping">Arrêter le mapping</button>
                 </div>
             </div>
 
@@ -98,10 +101,28 @@
                 <p>Distance devant : <span id="distance-devant">-- m</span></p>
                 <p>Nombre de mesures : <span id="nombre-mesures">0</span></p>
             </div>
+
+            <!-- BAS : carte qui se dessine -->
+            <div class="carte section-cartographie">
+                <h3>Carte construite (cartographie globale)</h3>
+
+                <div class="informations-cartographie">
+                    <p>Nombre de scans : <span id="nombre-scans-carte">0</span></p>
+                    <p>Position X : <span id="position-x">0.00</span> m</p>
+                    <p>Position Y : <span id="position-y">0.00</span> m</p>
+                    <p>Orientation : <span id="orientation-robot">0.0</span> °</p>
+                    <!--<p>Erreur ICP : <span id="erreur-icp">--</span></p>
+                    <p>Statut ICP : <span id="statut-icp">--</span></p>-->
+                </div>
+
+                <div id="zone-carte-globale"></div>
+
+                <button id="reset-cartographie">Réinitialiser la carte</button>
+            </div>
         </section>
 
 
-        <!-- Page en cas de contrôle manuel depuis l'interface -->
+        <!-- Contrôle manuel -->
         <section id="controle" class="page" hidden>
             <h2>Contrôle du robot</h2>
 
@@ -128,41 +149,29 @@
         </section>
 
 
-        <!-- Page données -->
+        <!-- Données -->
         <section id="donnees" class="page" hidden>
             <h2>Données, tirées du Lidar</h2>
 
             <div class="carte">
                 <h3>Informations techniques</h3>
 
-                <p>Connexion réseau :
-                    <span id="connexion reseau">--</span>
-                </p>
+                <p>Connexion réseau : <span id="connexion-reseau">--</span></p>
+                <p>État du programme : <span id="etat-programme">--</span></p>
+                <p>Dernière mise à jour : <span id="derniere-maj">--</span></p>
 
-                <p>État du programme :
-                    <span id="etat-programme">--</span>
-                </p>
-
-                <p>Dernière mise à jour :
-                    <span id="derniere-maj">--</span>
-                </p>
-
-                <button id="exporter-donnees">
-                    Exporter les données
-                </button>
+                <button id="exporter-donnees">Exporter les données</button>
             </div>
         </section>
 
     </main>
 
 
-    <!-- pied de page -->
     <footer>
         <p>GyroBot | Interface de supervision</p>
     </footer>
 
 
-    <!-- Code Js -->
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 
 </body>

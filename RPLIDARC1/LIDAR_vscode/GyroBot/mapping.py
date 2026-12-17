@@ -1,182 +1,168 @@
-import asyncio
-import math
-import os
 import threading
 import time
+import math
+import asyncio
+from collections import deque
 
 from scanner import RPLidar
 
 
 class Mapping:
-    def __init__(self, port=None, baudrate=460800):
-        port_par_defaut = "COM6" if os.name == "nt" else "/dev/ttyUSB0"
-        self.port = port or os.environ.get("GYROBOT_LIDAR_PORT") or port_par_defaut
+    def __init__(self, port="COM6", baudrate=460800):
+        # Sur Raspberry Pi / Linux, mets plutôt "/dev/ttyUSB0"
+        self.port = port
         self.baudrate = baudrate
-        self.etat = "arrete"
+
+        self.lidar = None
+        self.actif = False
         self.erreur = None
+
         self.points = []
-        self.numero_tour = 0
-        self.angle_zero = 0.0
-        self.frequence_hz = None
-        self.dernier_tour = None
-        self.mise_a_jour = None
+        self.numero_scan = 0
+        # File des tours complets en attente de traitement (aucun tour n'est perdu)
+        self.scans_en_attente = deque(maxlen=50)
+        self.position = {
+            "x": 0.0,
+            "y": 0.0,
+            "angle": 0.0
+        }
 
         self.verrou = threading.Lock()
-        self.demande_arret = threading.Event()
         self.thread = None
 
     def demarrer(self):
         with self.verrou:
-            if self.thread is not None:
-                return self.etat != "arret"
-
-            self.demande_arret.clear()
-            self._effacer_trame()
-            self.etat = "demarrage"
-            self.erreur = None
-            thread = threading.Thread(target=self._lire_lidar, daemon=True)
-            thread.start()
-            self.thread = thread
-            return True
-
-    def _lire_lidar(self):
-        asyncio.run(self._ouvrir_lidar())
-
-    async def _ouvrir_lidar(self):
-        lidar = None
-        erreur = None
-        try:
-            lidar = RPLidar(self.port, baudrate=self.baudrate)
-            if not self.demande_arret.is_set():
-                await self._gerer_scan(lidar)
-        except Exception as exc:
-            erreur = str(exc) or type(exc).__name__
-        finally:
-            if lidar is not None:
-                try:
-                    lidar.shutdown()
-                except Exception as exc:
-                    erreur = erreur or f"Fermeture du lidar impossible : {exc}"
-
-            with self.verrou:
-                self.erreur = erreur
-                self.etat = "erreur" if erreur else "arrete"
-                self.thread = None
-
-    async def _gerer_scan(self, lidar):
-        tache_scan = asyncio.create_task(lidar.simple_scan())
-        debut_tour = None
-        points_tour = []
-        echeance = time.monotonic() + 5.0
-
-        try:
-            while not self.demande_arret.is_set():
-                if tache_scan.done():
-                    await tache_scan
-                    raise RuntimeError("Le flux du lidar s'est interrompu.")
-                if time.monotonic() >= echeance:
-                    raise TimeoutError("Aucun tour complet reçu du lidar.")
-
-                try:
-                    mesure = lidar.output_queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    try:
-                        mesure = await asyncio.wait_for(lidar.output_queue.get(), 0.25)
-                    except asyncio.TimeoutError:
-                        continue
-                lidar.output_queue.task_done()
-
-                if mesure["debut_tour"]:
-                    maintenant = time.monotonic()
-                    if debut_tour is not None:
-                        self._publier_tour(points_tour, maintenant, debut_tour)
-                        echeance = maintenant + 3.0
-                    debut_tour = maintenant
-                    points_tour = []
-
-                distance_mm = mesure["d_mm"]
-                if debut_tour is not None and distance_mm is not None:
-                    points_tour.append((mesure["a_deg"], distance_mm / 1000))
-        finally:
-            lidar.stop_event.set()
-            tache_scan.cancel()
-            await asyncio.gather(tache_scan, return_exceptions=True)
-
-    def _publier_tour(self, points, maintenant, debut_tour):
-        with self.verrou:
-            if self.demande_arret.is_set():
+            if self.actif:
                 return
 
-            self.etat = "scan"
-            self.points = points
-            self.numero_tour += 1
-            self.dernier_tour = maintenant
-            self.mise_a_jour = time.time()
-            duree_tour = maintenant - debut_tour
-            self.frequence_hz = round(1 / duree_tour, 2) if duree_tour > 0 else None
+            self.actif = True
+            self.erreur = None
+
+        self.thread = threading.Thread(
+            target=self._lire_lidar,
+            daemon=True
+        )
+        self.thread.start()
+
+    def _lire_lidar(self):
+        try:
+            asyncio.run(self._gerer_scan())
+
+        except Exception as erreur:
+            with self.verrou:
+                self.erreur = repr(erreur)
+
+        finally:
+            if self.lidar is not None:
+                try:
+                    self.lidar.shutdown()
+                except Exception as erreur:
+                    print("Erreur fermeture LiDAR :", erreur)
+
+                self.lidar = None
+
+            with self.verrou:
+                self.actif = False
+
+    async def _gerer_scan(self):
+        self.lidar = RPLidar(
+            self.port,
+            baudrate=self.baudrate
+        )
+
+        derniere_angle = None
+        points_tour = []
+
+        # Lance le scan asynchrone
+        tache_scan = asyncio.create_task(
+            self.lidar.simple_scan()
+        )
+
+        try:
+            while self.actif:
+                try:
+                    mesure = await asyncio.wait_for(
+                        self.lidar.output_queue.get(),
+                        timeout=1.0
+                    )
+                except asyncio.TimeoutError:
+                    if tache_scan.done():
+                        exception = tache_scan.exception()
+                        if exception:
+                            raise exception
+                        raise RuntimeError("La tâche de scan s'est terminée.")
+                    continue
+
+                angle = float(mesure["a_deg"])
+                distance_mm = mesure["d_mm"]
+
+                if distance_mm is None or distance_mm <= 0:
+                    continue
+
+                distance_m = distance_mm / 1000.0
+                angle_rad = math.radians(angle)
+
+                x = distance_m * math.cos(angle_rad)
+                # Le RPLidar mesure ses angles dans le sens HORAIRE, alors que
+                # cos/sin supposent le sens anti-horaire : on inverse y pour
+                # que la carte ne soit pas en miroir (droite/gauche inversées).
+                y = -distance_m * math.sin(angle_rad)
+
+                # Détection du passage de 360° à 0° = tour complet
+                if derniere_angle is not None:
+                    if angle < derniere_angle - 180:
+                        with self.verrou:
+                            self.points = points_tour.copy()
+                            self.numero_scan += 1
+                            self.scans_en_attente.append(points_tour.copy())
+                        points_tour = []
+
+                points_tour.append({
+                    "angle": round(angle, 2),
+                    "distance": round(distance_m, 3),
+                    "x": round(x, 3),
+                    "y": round(y, 3)
+                })
+
+                derniere_angle = angle
+
+        finally:
+            self.lidar.stop_event.set()
+
+            try:
+                await asyncio.wait_for(tache_scan, timeout=3.0)
+            except (asyncio.TimeoutError, Exception):
+                tache_scan.cancel()
+                try:
+                    await tache_scan
+                except BaseException:
+                    pass
+
+    def recuperer_scans(self):
+        """Renvoie (et vide) la liste des tours complets pas encore traités."""
+        with self.verrou:
+            scans = list(self.scans_en_attente)
+            self.scans_en_attente.clear()
+            return scans
+
+    def vider_scans(self):
+        with self.verrou:
+            self.scans_en_attente.clear()
 
     def arreter(self):
         with self.verrou:
-            if self.thread is not None:
-                self.etat = "arret"
-                self.demande_arret.set()
-            return self.thread
-
-    def fermer(self):
-        thread = self.arreter()
-        if thread is not None:
-            thread.join()
-
-    def definir_zero(self, angle):
-        with self.verrou:
-            self.angle_zero = angle
-
-    def _effacer_trame(self):
-        self.points = []
-        self.numero_tour += 1
-        self.frequence_hz = None
-        self.dernier_tour = None
-        self.mise_a_jour = None
-
-    def reinitialiser(self):
-        with self.verrou:
-            self._effacer_trame()
+            self.actif = False
 
     def obtenir_donnees(self):
         with self.verrou:
-            angle_zero = self.angle_zero
-            points = self.points
-            age_ms = (
-                round((time.monotonic() - self.dernier_tour) * 1000)
-                if self.dernier_tour is not None
-                else None
-            )
-            donnees = {
-                "actif": self.etat in ("demarrage", "scan"),
-                "etat": self.etat,
+            return {
+                "actif": self.actif,
                 "erreur": self.erreur,
-                "position": {"x": 0.0, "y": 0.0, "angle": 0.0},
-                "mise_a_jour": self.mise_a_jour,
-                "numero_tour": self.numero_tour,
-                "frequence_hz": self.frequence_hz,
-                "age_ms": age_ms,
-                "angle_zero": angle_zero,
-                "port": self.port,
-                "baudrate": self.baudrate,
+                "position": self.position.copy(),
+                "points": list(self.points),
+                "numero_scan": self.numero_scan,
+                "mise_a_jour": time.time()
             }
-
-        mesures = []
-        for angle_brut, distance in points:
-            angle = (angle_brut - angle_zero) % 360
-            rad = math.radians(angle)
-            mesures.append({
-                "angle": angle,
-                "distance": distance,
-                "x": round(distance * math.cos(rad), 4),
-                "y": round(distance * math.sin(rad), 4),
-            })
-        donnees["points"] = mesures
-        return donnees
 
 
 mapping = Mapping()

@@ -48,7 +48,9 @@ class SerialConnection(Serial):
             )
             self.disconnect()
         try:
-            self.logger.debug("Opening serial port %s at %s baud", self._port, self._baudrate)
+            self.logger.debug(
+                f"Creating serial connetion with port: {self._port} and baudrate: {self.baudrate}."
+            )
             super().__init__(port=self._port, baudrate=self._baudrate, **self.kwargs)
 
             self.dtr = False
@@ -56,9 +58,7 @@ class SerialConnection(Serial):
             self._is_connected = True
             self.is_open = True
         except Exception as e:
-            if self.is_open:
-                self.close()
-            raise ConnectionError(str(e)) from e
+            raise ConnectionError(e)
 
     def disconnect(self):
         """
